@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
 import { Container, Title, Card, Stack, Text, Badge, ScrollArea, Group, Divider } from "@mantine/core";
+import { supabase } from "@/lib/supabase";
 
 interface Cliente {
   id: number;
@@ -31,42 +31,43 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Carica comande iniziali
+    let isMounted = true;
+
     const fetchComande = async () => {
       try {
         const res = await fetch("/api/comande");
         const data: Comanda[] = await res.json();
-        setComande(data.filter((c) => c.stato !== "pagato")); // pagati non mostrati
+        if (isMounted) setComande(data.filter((c) => c.stato !== "pagato"));
       } catch (err) {
-        console.error(err);
+        console.error("Errore caricamento comande:", err);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
 
     fetchComande();
 
-    // Sottoscrizione Supabase
     const subscription = supabase
       .channel("public:comanda")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "comanda" }, (payload) => {
         const newComanda = payload.new as Comanda;
-        if (newComanda.stato !== "pagato") {
+        if (newComanda.stato !== "pagato" && isMounted) {
           setComande((prev) => [...prev, newComanda]);
         }
       })
       .subscribe();
 
     return () => {
+      isMounted = false;
       supabase.removeChannel(subscription);
     };
   }, []);
 
   const badgeColor = (stato: string) => {
     switch (stato) {
-      case "attesa":
+      case "in attesa":
         return "red";
-      case "preparazione":
+      case "in preparazione":
         return "orange";
       case "pagato":
         return "green";
@@ -75,7 +76,7 @@ export default function AdminPage() {
     }
   };
 
-  if (loading) return <Text mt="50px">Caricamento comande...</Text>;
+  if (loading) return <Text mt="50px">Caricamento comande in corso, attendere...</Text>;
 
   return (
     <Container size="lg" style={{ marginTop: "2rem" }}>
@@ -98,8 +99,12 @@ export default function AdminPage() {
                     {c.stato}
                   </Badge>
                 </Group>
+
                 <Text size="sm" color="dimmed">
-                  {new Date(c.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  {new Date(c.createdAt).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </Text>
 
                 <Divider my="sm" />
